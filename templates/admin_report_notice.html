@@ -1,0 +1,42 @@
+<div class="modal fade" id="reportWelcomeModal" tabindex="-1" aria-labelledby="reportWelcomeTitle" aria-describedby="reportWelcomeDescription" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 rounded-4 shadow">
+      <div class="modal-header border-0 pb-0">
+        <span class="badge rounded-pill text-bg-info">New · Report</span>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body px-4 pt-3">
+        <div class="d-inline-flex align-items-center justify-content-center rounded-4 mb-3" style="width:56px;height:56px;background:#e0f4fb;color:#0878a7"><i class="bi bi-bar-chart-line fs-3" aria-hidden="true"></i></div>
+        <h4 class="fw-bold" id="reportWelcomeTitle">View Reports and Sales Analysis</h4>
+        <p class="text-secondary" id="reportWelcomeDescription">Explore your sales, profit, and business performance. Filter by day, month, or custom dates, compare periods, and export your reports.</p>
+        <div class="form-check mt-4">
+          <input class="form-check-input" type="checkbox" id="reportWelcomeDontShow">
+          <label class="form-check-label" for="reportWelcomeDontShow">Do not show again</label>
+        </div>
+      </div>
+      <div class="modal-footer border-0 px-4 pb-4">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Maybe later</button>
+        <a href="{{ url_for('admin_reports.report_page') }}" class="btn btn-primary">View Reports <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></a>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const modalElement = document.getElementById('reportWelcomeModal');
+    const checkbox = document.getElementById('reportWelcomeDontShow');
+    const adminIdentity = {{ (session.get('admin_id') or session.get('user_id') or session.get('username') or 'admin')|string|tojson }};
+    const preferenceKey = 'nagonu:report-welcome-dismissed:v1:' + adminIdentity;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem(preferenceKey) === '1'; } catch (error) {}
+    checkbox.addEventListener('change', function () {
+      try {
+        if (checkbox.checked) localStorage.setItem(preferenceKey, '1');
+        else localStorage.removeItem(preferenceKey);
+      } catch (error) {}
+    });
+    if (!dismissed && window.bootstrap) {
+      bootstrap.Modal.getOrCreateInstance(modalElement).show();
+    }
+  });
+</script>

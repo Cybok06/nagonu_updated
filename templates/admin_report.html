@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Report · Nagonu Admin</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    body{background:#f3f6fa;color:#153449} .report-header{padding:1rem 0 1.5rem}
+    .eyebrow{color:#567587;font-size:.75rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+    .report-card{border:1px solid #e2eaf0;border-radius:1rem;background:white;box-shadow:0 3px 15px #12334b05;padding:1.25rem;height:100%}
+    .metric{font-size:clamp(1.3rem,2.2vw,1.9rem);font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+    .metric-label{font-size:.82rem;color:#587080;margin-bottom:.6rem}.hero-metric{background:#053047;color:white}.hero-metric .metric-label{color:#b9dceb}
+    .report-tabs{gap:.4rem;flex-wrap:nowrap;overflow:auto;padding-bottom:.6rem}.report-tabs .nav-link{white-space:nowrap;color:#34566b;border-radius:.65rem}.report-tabs .nav-link.active{background:#0878a7;color:white}
+    .chart-box{height:310px;position:relative}.report-table{max-height:480px;overflow:auto}.report-table thead th{position:sticky;top:0;background:#f4f8fb;z-index:1;white-space:nowrap;font-size:.76rem;color:#527082}
+    .report-table td{font-size:.85rem;font-variant-numeric:tabular-nums}.report-table td:first-child{min-width:150px}.report-table td:not(:first-child){white-space:nowrap}.muted-note{font-size:.8rem;color:#587080}
+    .tab-pane>div{margin-bottom:1.25rem}.filter-box label{font-size:.8rem;font-weight:600;color:#466475} .no-data{padding:3rem;text-align:center;color:#6b8190}
+    @media print{.admin-sidebar,.customer-topbar,.sidebar-toggle-lg,.offcanvas,.no-print{display:none!important}.customer-content{margin:0!important;padding:0!important}.tab-pane{display:block!important;opacity:1!important;break-inside:avoid}.report-table{max-height:none;overflow:visible}.report-card{box-shadow:none}.chart-box{height:230px}.report-table thead th{position:static}body{background:white}}
+  </style>
+</head>
+<body>
+{% include 'admin_sidebar.html' %}
+<style>
+  body{background:#f3f6fa;color:#153449}
+  .nav.report-tabs{flex-wrap:nowrap;overflow-x:auto}
+  .nav.report-tabs .nav-link.active{background:#0878a7;color:white}
+  .customer-content.report-content{padding:1rem;min-width:0;transition:none}
+  @media(min-width:992px){.customer-content.report-content{margin-left:260px;padding:2rem}.sidebar-hidden .customer-content.report-content{margin-left:0}}
+  @media(max-width:991.98px){.customer-content.report-content{padding-top:72px}}
+  @media print{.customer-content.report-content{margin:0!important;padding:0!important}}
+</style>
+{% macro money(value) %}GHS {{ '{:,.2f}'.format(value|float) }}{% endmacro %}
+{% macro card(label, value, note='', hero=false) %}
+<div class="col-6 col-xl-3"><div class="report-card {% if hero %}hero-metric{% endif %}"><div class="metric-label">{{ label }}</div><div class="metric">{{ value }}</div>{% if note %}<div class="small mt-2 {% if not hero %}text-secondary{% endif %}">{{ note }}</div>{% endif %}</div></div>
+{% endmacro %}
+{% macro report_table(title, section) %}
+<div class="report-card mb-4">
+  <div class="d-flex justify-content-between align-items-center gap-3 mb-3"><h5 class="mb-0">{{ title }}</h5><a class="btn btn-sm btn-outline-secondary no-print csv-link" data-section="{{ section }}" href="#">Export CSV</a></div>
+  <div class="no-print mb-3"><input class="form-control form-control-sm table-search" aria-label="Search {{ title }}" placeholder="Search this table…"></div>
+  <div class="report-table"><table class="table align-middle mb-0"><thead><tr><th>{{ 'Period' if section == 'trend' else 'Name' }}</th><th class="text-end">Orders</th><th class="text-end">Lines</th><th class="text-end">Fulfilled sales</th><th class="text-end">Platform charged</th><th class="text-end">Trading profit</th><th class="text-end">Pending profit</th><th class="text-end">Store earnings</th><th class="text-end">Refunded*</th></tr></thead>
+  <tbody>{% for row in report.rows[section] %}<tr><td title="{{ row.identifier }}">{{ row.label }}</td><td class="text-end">{{ row.orders }}</td><td class="text-end">{{ row.lines }}</td>{% for key in ['sales','charged','profit','pending_profit','store_profit','refunded'] %}<td class="text-end">{{ money(row[key]) }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="9" class="no-data">No activity matches this selection.</td></tr>{% endfor %}</tbody></table></div>
+  <div class="muted-note mt-3">*Refunded amounts relate to orders created in this period, using their current refund status. Monetary values are in GHS.</div>
+</div>
+{% endmacro %}
+<main class="customer-content report-content"><div class="container-fluid px-0">
+  <header class="report-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div><div class="eyebrow mb-2">Business intelligence</div><h1 class="fw-bold mb-1">Report</h1><p class="text-secondary mb-0">Sales, trading profit, and activity across your business.</p></div>
+    <div class="text-lg-end"><button class="btn btn-outline-secondary no-print" onclick="window.print()"><i class="bi bi-printer me-2"></i>Print report</button><div class="muted-note mt-2">Generated {{ generated }}</div></div>
+  </header>
+  <form method="get" class="report-card filter-box mb-4 no-print" id="reportFilters">
+    <div class="row g-3">
+      <div class="col-sm-6 col-xl-3"><label for="period" class="form-label">Reporting period</label><select id="period" name="period" class="form-select">{% for key,label in presets.items() %}<option value="{{ key }}" {% if request.args.get('period','month') == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+      <div class="col-sm-6 col-xl-3 date-field" data-period="day"><label for="day" class="form-label">Day</label><input id="day" name="day" type="date" class="form-control" value="{{ request.args.get('day','') }}"></div>
+      <div class="col-sm-6 col-xl-3 date-field" data-period="specific_month"><label for="month" class="form-label">Month</label><input id="month" name="month" type="month" class="form-control" value="{{ request.args.get('month','') }}"></div>
+      {% for field,label in [('start','Start date'),('end','End date')] %}<div class="col-sm-6 col-xl-3 date-field" data-period="custom"><label for="{{ field }}" class="form-label">{{ label }}</label><input id="{{ field }}" name="{{ field }}" type="date" class="form-control" value="{{ request.args.get(field,'') }}"></div>{% endfor %}
+      <div class="col-sm-6 col-xl-2"><label for="group" class="form-label">Group charts by</label><select id="group" name="group" class="form-select">{% for key in ['day','week','month'] %}<option value="{{ key }}" {% if filters.group == key %}selected{% endif %}>{{ key|title }}</option>{% endfor %}</select></div>
+      <div class="col-sm-6 col-xl-3"><label for="compare" class="form-label">Period comparison</label><select id="compare" name="compare" class="form-select"><option value="1" {% if request.args.get('compare','1') == '1' %}selected{% endif %}>Previous equal-length period</option><option value="0" {% if request.args.get('compare') == '0' %}selected{% endif %}>Off</option></select></div>
+      <div class="col-auto align-self-end"><button class="btn btn-primary" type="submit">Apply filters</button><a href="{{ url_for('admin_reports.report_page') }}" class="btn btn-link">Reset</a></div>
+    </div>
+    <details class="mt-3" {% if filters.service or filters.customer or filters.agent or filters.store or filters.payment or filters.status %}open{% endif %}><summary class="small fw-semibold">Sales filters</summary><div class="row g-3 mt-0">
+      {% for field,label,placeholder in [('service','Service / network','Service name contains…'),('customer','Customer','Exact username, phone, or ID'),('agent','Agent ID','Exact agent ID'),('store','Store','Exact store slug')] %}<div class="col-sm-6 col-xl-3"><label class="form-label" for="{{ field }}">{{ label }}</label><input class="form-control" id="{{ field }}" name="{{ field }}" value="{{ filters[field] }}" placeholder="{{ placeholder }}"></div>{% endfor %}
+      <div class="col-sm-6 col-xl-3"><label for="status" class="form-label">Line status</label><select name="status" id="status" class="form-select"><option value="">All statuses</option>{% for key in ['delivered','completed','success','paid','pending','processing','queued','failed','cancelled','refunded','skipped'] %}<option value="{{ key }}" {% if filters.status == key %}selected{% endif %}>{{ key|title }}</option>{% endfor %}</select></div>
+      <div class="col-sm-6 col-xl-3"><label for="payment" class="form-label">Payment method</label><select name="payment" id="payment" class="form-select"><option value="">All payment methods</option>{% for key,label in [('from_account','Wallet'),('paystack_inline','Paystack')] %}<option value="{{ key }}" {% if filters.payment == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+    </div><p class="muted-note mt-3 mb-0">Sales filters apply to sales cards, charts, and tables. Wallet activity, AFA, customer account counts, and payout requests use the date filter only. Current balances are live snapshots.</p></details>
+  </form>
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error }}</div>{% endif %}
+  {% if report and extra %}
+  <div class="d-flex flex-wrap justify-content-between gap-2 mb-3"><div class="fw-semibold"><i class="bi bi-calendar3 me-2"></i>{{ period_label }} <span class="text-secondary small">· Africa/Accra (UTC)</span></div><span class="muted-note">{{ report.totals.orders }} matching orders · {{ report.totals.lines }} matching lines</span></div>
+  {% if report.totals.missing_profit %}<div class="alert alert-warning small">{{ report.totals.missing_profit }} eligible lines have incomplete platform profit information (including store checker margins). Their unknown profit is excluded; the displayed profit may be understated.</div>{% endif %}
+  {% if report.legacy %}<div class="alert alert-warning small">{{ report.legacy }} historical orders lack item details. They cannot be reliably allocated to services or agents; their unknown profit is excluded.</div>{% endif %}
+  <div class="row g-3 mb-4">
+    {{ card('Fulfilled sales', money(report.totals.sales), 'Sales on fulfilled lines') }}
+    {{ card('Trading profit', money(report.totals.profit), 'Fulfilled platform profit · excludes expenses', true) }}
+    {{ card('Pending profit', money(report.totals.pending_profit), 'Awaiting fulfilment') }}
+    {{ card('Matching orders', report.totals.orders, 'Includes pending, failed, and refunded orders') }}
+  </div>
+  <nav class="no-print"><div class="nav nav-pills report-tabs mb-3" role="tablist">{% for key,label in [('overview','Overview'),('profit','Profit'),('orders','Orders & services'),('customers','Customers & agents'),('wallets','Wallets & payouts'),('afa','AFA')] %}<button class="nav-link {% if loop.first %}active{% endif %}" id="tab-{{ key }}" data-bs-toggle="tab" data-bs-target="#panel-{{ key }}" type="button" role="tab" aria-controls="panel-{{ key }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ label }}</button>{% endfor %}</div></nav>
+  <div class="tab-content">
+    <section class="tab-pane fade show active" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
+      <div class="row g-3">{{ card('Platform charged', money(report.totals.charged)) }}{{ card('Trading margin', '{:.2f}%'.format(report.totals.margin), 'Trading profit ÷ fulfilled platform charges') }}{{ card('Average fulfilled order', money(report.totals.average)) }}{{ card('Line success rate', '{:.1f}%'.format(report.totals.success_rate), 'Fulfilled ÷ non-skipped lines') }}</div>
+      {% if comparison %}<div class="report-card"><h5>Previous period comparison</h5><p class="muted-note">Same filters, immediately preceding period of equal length; based on current order outcomes.</p><div class="row g-3">{% for key,label in [('sales','Fulfilled sales'),('profit','Trading profit'),('orders','Orders')] %}{% set c=comparison[key] %}<div class="col-md-4"><div class="metric-label">{{ label }}</div><div class="fs-5 fw-semibold {% if c.difference > 0 %}text-success{% elif c.difference < 0 %}text-danger{% endif %}">{{ '+' if c.difference > 0 else '' }}{{ '{:,.2f}'.format(c.difference) }}{% if c.percent is not none %} ({{ '{:+.1f}%'.format(c.percent) }}){% else %} <small class="text-secondary">no percentage baseline</small>{% endif %}</div><div class="muted-note">Previous: {{ '{:,.2f}'.format(c.previous) }}</div></div>{% endfor %}</div></div>{% elif request.args.get('period') == 'all' %}<p class="muted-note">Period comparison is unavailable for all-time reports.</p>{% endif %}
+      <div class="report-card"><h5>Sales & trading profit</h5><div class="chart-box"><canvas id="salesChart" role="img" aria-label="Fulfilled sales and trading profit over time"></canvas></div><p id="chartFallback" class="muted-note" hidden>Chart unavailable. All chart values are available in the time-series table under Profit.</p></div>
+      <div class="report-card"><h5>How to read this report</h5><p class="muted-note mb-2">Sales reports select orders by creation date and evaluate their current line outcomes. Fulfilled lines contribute to sales and trading profit; pending lines contribute only to pending profit. Failed, skipped, and refunded lines contribute no recognized profit. Partially refunded orders are evaluated line by line.</p><p class="muted-note mb-0">Platform profit and store earnings are separate. Deposits are wallet funding, not sales. Trading profit excludes operating expenses and is based on recorded checkout margins; it is not net business profit. Provider fees are not added to sales. Refund credits in Wallets use their own event dates.</p></div>
+    </section>
+    <section class="tab-pane fade" id="panel-profit" role="tabpanel" aria-labelledby="tab-profit">
+      <div class="row g-3">{{ card('Fulfilled platform profit', money(report.totals.profit)) }}{{ card('Pending platform profit', money(report.totals.pending_profit)) }}{{ card('Fulfilled store earnings', money(report.totals.store_profit)) }}{{ card('Refunded in order cohort', money(report.totals.refunded)) }}</div>
+      {{ report_table('Profit over time', 'trend') }}{{ report_table('Profit by service', 'services') }}{{ report_table('Store performance', 'stores') }}
+    </section>
+    <section class="tab-pane fade" id="panel-orders" role="tabpanel" aria-labelledby="tab-orders">
+      <div class="row g-3"><div class="col-md-6"><div class="report-card"><h5>Order statuses</h5>{% for status,count in report.statuses.items() %}<div class="d-flex justify-content-between border-bottom py-2"><span class="text-capitalize">{{ status }}</span><strong>{{ count }}</strong></div>{% else %}<p class="no-data">No matching orders.</p>{% endfor %}</div></div><div class="col-md-6"><div class="report-card"><h5>Line outcomes</h5>{% for status,count in report.line_statuses.items() %}<div class="d-flex justify-content-between border-bottom py-2"><span class="text-capitalize">{{ status }}</span><strong>{{ count }}</strong></div>{% else %}<p class="no-data">No matching lines.</p>{% endfor %}</div></div></div>
+      {{ report_table('Services & networks', 'services') }}{{ report_table('Offers & bundles', 'offers') }}
+    </section>
+    <section class="tab-pane fade" id="panel-customers" role="tabpanel" aria-labelledby="tab-customers">
+      <div class="row g-3">{{ card('Customer accounts · current', extra.customers.total) }}{{ card('Active accounts · current', extra.customers.active) }}{{ card('Blocked accounts · current', extra.customers.blocked) }}{{ card('New customer accounts', extra.customers.new, 'Created during the selected period') }}</div>
+      <p class="muted-note">Rankings are ordered by fulfilled sales. Use each table’s column headers to sort by profit or line count. Guest purchases are grouped together.</p>
+      {{ report_table('Customers', 'customers') }}{{ report_table('Agents with recorded attribution', 'agents') }}
+    </section>
+    <section class="tab-pane fade" id="panel-wallets" role="tabpanel" aria-labelledby="tab-wallets">
+      <div class="row g-3">{{ card('Wallet deposits', money(extra.flow.deposit), 'Balance log deposit events in period') }}{{ card('Wallet deductions', money(extra.flow.withdraw), 'Balance log withdraw events in period') }}{{ card('Refund credits', money(extra.refunds.amount), extra.refunds.count|string + ' successful refund transactions in period') }}{{ card('Customer balances · current', money(extra.user_balance), 'Current total, independent of date filters') }}</div>
+      <div class="report-card"><h5>Withdrawal requests in selected period</h5><div class="table-responsive"><table class="table"><thead><tr><th>Status</th><th class="text-end">Requests</th><th class="text-end">Amount</th></tr></thead><tbody>{% for status,row in extra.payouts.items() %}<tr><td class="text-capitalize">{{ status }}</td><td class="text-end">{{ row.count }}</td><td class="text-end">{{ money(row.amount) }}</td></tr>{% else %}<tr><td colspan="3" class="no-data">No withdrawal requests in this period.</td></tr>{% endfor %}</tbody></table></div><p class="muted-note mb-0">Requests are selected by creation date and shown with their current status.</p></div>
+      <div class="row g-3">{{ card('Outstanding store balances · current', money(extra.store_balance), 'Current store profit accounts') }}{% for provider,label in [('codecraft','Code Craft'),('datakazina','DataKazina')] %}<div class="col-6 col-xl-3"><div class="report-card"><div class="metric-label">{{ label }} balance · current</div><div class="fs-5 fw-semibold" id="balance-{{ provider }}">Not loaded</div><button class="btn btn-sm btn-outline-secondary mt-3 no-print provider-balance" data-provider="{{ provider }}">Load balance</button></div></div>{% endfor %}</div>
+    </section>
+    <section class="tab-pane fade" id="panel-afa" role="tabpanel" aria-labelledby="tab-afa"><div class="report-card"><h5>AFA registrations</h5><p class="muted-note">Registrations created in {{ period_label }}; current processing status.</p><div class="metric mb-3">{{ extra.afa_total }}</div>{% for status,count in extra.afa.items() %}<div class="d-flex justify-content-between border-bottom py-2"><span class="text-capitalize">{{ status }}</span><strong>{{ count }}</strong></div>{% else %}<p class="no-data">No AFA registrations in this period.</p>{% endfor %}</div></section>
+  </div>
+  {% endif %}
+</div></main>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>
+<script>
+const periodInput=document.getElementById('period');
+function updateDates(){document.querySelectorAll('.date-field').forEach(el=>{const active=el.dataset.period===periodInput.value;el.hidden=!active;el.querySelector('input').required=active;});}
+periodInput.addEventListener('change',updateDates);updateDates();
+document.querySelectorAll('.csv-link').forEach(link=>{const url=new URL(window.location.href);url.searchParams.set('export',link.dataset.section);link.href=url.toString();});
+document.querySelectorAll('.table-search').forEach(input=>input.addEventListener('input',()=>{const term=input.value.toLocaleLowerCase();input.closest('.report-card').querySelectorAll('tbody tr').forEach(row=>row.hidden=!row.textContent.toLocaleLowerCase().includes(term));}));
+document.querySelectorAll('.report-table table').forEach(table=>table.querySelectorAll('thead th').forEach((th,index)=>{th.tabIndex=0;th.setAttribute('role','button');th.title='Sort by '+th.textContent;const sort=()=>{const ascending=th.dataset.direction!=='asc';table.querySelectorAll('th').forEach(h=>h.removeAttribute('aria-sort'));th.dataset.direction=ascending?'asc':'desc';th.setAttribute('aria-sort',ascending?'ascending':'descending');const rows=[...table.querySelectorAll('tbody tr')].filter(row=>row.cells.length>1);rows.sort((a,b)=>{const x=a.cells[index].textContent.trim(),y=b.cells[index].textContent.trim();return (index===0?x.localeCompare(y):(Number(x.replace(/[^\d.\-]/g,''))-Number(y.replace(/[^\d.\-]/g,''))))*(ascending?1:-1);});rows.forEach(row=>table.tBodies[0].append(row));};th.addEventListener('click',sort);th.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sort();}});}));
+document.querySelectorAll('.provider-balance').forEach(button=>button.addEventListener('click',async()=>{const target=document.getElementById('balance-'+button.dataset.provider);button.disabled=true;target.textContent='Loading…';try{const response=await fetch('/admin/api/'+button.dataset.provider+'/balance',{headers:{Accept:'application/json'}});const data=await response.json();if(!response.ok||!data.success)throw Error();target.textContent=new Intl.NumberFormat('en-GH',{style:'currency',currency:'GHS'}).format(data.wallet);}catch{target.textContent='Balance unavailable';}finally{button.disabled=false;}}));
+{% if report and extra %}
+const series={{ report.rows.trend|tojson }};
+if(typeof Chart!=='undefined'){new Chart(document.getElementById('salesChart'),{type:'line',data:{labels:series.map(r=>r.label),datasets:[{label:'Fulfilled sales (GHS)',data:series.map(r=>r.sales),borderColor:'#0a84b6',backgroundColor:'#0a84b612',fill:true,tension:.2},{label:'Trading profit (GHS)',data:series.map(r=>r.profit),borderColor:'#18a276',tension:.2}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'bottom'}},scales:{y:{beginAtZero:true},x:{ticks:{maxTicksLimit:12}}}}});}else{document.getElementById('chartFallback').hidden=false;}
+{% endif %}
+</script>
+</body></html>
